@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工時核對系統 | Timesheet Verification</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        select::-webkit-scrollbar {
+            width: 6px;
+        }
+        select::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-7xl mx-auto space-y-6">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 glass-card p-6 rounded-2xl">
+            <div>
+                <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600">
+                    工時核對系統
+                </h1>
+                <p class="text-slate-500 mt-1">智能影像辨識與自動化核對工具</p>
+            </div>
+            
+            <!-- API Settings Collapsible -->
+            <div class="relative group" id="apiSettingsBlock">
+                <details class="bg-white/50 rounded-lg overflow-hidden border border-slate-200">
+                    <summary class="cursor-pointer px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 list-none select-none">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                        </svg>
+                        Gemini API 設定
+                    </summary>
+                    <div class="p-4 bg-white border-t border-slate-100 flex flex-col gap-2">
+                        <label class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Gemini API Key</label>
+                        <input type="password" id="apiKey" class="w-full px-3 py-2 text-sm rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" placeholder="輸入您的 API 金鑰...">
+                        <label class="text-xs text-slate-400 font-semibold uppercase tracking-wider mt-2">選擇模型 (Model)</label>
+                        <select id="apiModel" class="w-full px-3 py-2 text-sm rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all bg-white">
+                            <option value="gemini-2.0-flash" selected>Gemini 2.0 Flash (推薦)</option>
+                            <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                            <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+                            <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+                            <option value="gemini-pro-vision">Gemini Pro Vision</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">金鑰與模型設定將安全儲存於您的瀏覽器本機端 (Local Storage)</p>
+                    </div>
+                </details>
+            </div>
+        </header>
+
+        <!-- Upload Section -->
+        <section class="glass-card p-8 rounded-2xl text-center space-y-6">
+            <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl p-10 hover:border-blue-400 hover:bg-blue-50/30 transition-all cursor-pointer group">
+                <input type="file" id="fileInput" class="hidden" accept="image/*" multiple>
+                <div class="space-y-4">
+                    <div class="bg-blue-600 text-white w-12 h-12 rounded-full flex items-center justify-center mx-auto shadow-lg group-hover:scale-110 transition-transform">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-lg font-semibold text-slate-700">點擊或拖放工時表照片 (可選多張)</p>
+                        <p class="text-sm text-slate-500 mt-1">支援 JPG, PNG 格式</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="previewWrapper" class="hidden animate-fade-in flex flex-col items-center space-y-3">
+                <div id="previewContainer" class="flex flex-wrap justify-center gap-3"></div>
+                <button id="clearBtn" class="text-xs text-red-500 hover:text-red-700 font-medium px-4 py-1.5 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 transition-colors shadow-sm">移除所有照片</button>
+            </div>
+
+            <button id="analyzeBtn" class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-8 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all flex items-center gap-2 mx-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                </svg>
+                辨識工時
+            </button>
+        </section>
+
+        <!-- Loading / Status -->
+        <div id="status" class="hidden text-center p-4 rounded-xl"></div>
+
+        <!-- Result Form -->
+        <section id="resultSection" class="hidden glass-card p-6 rounded-2xl overflow-x-auto">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-bold text-slate-800">核對表單 (1號-15號)</h2>
+                <div class="text-sm text-slate-500 italic">點擊工時儲存格可手動調整</div>
+            </div>
+            
+            <table class="w-full border-collapse">
+                <thead>
+                    <tr class="bg-slate-50" id="tableHeader">
+                        <!-- Dynamic Header -->
+                    </tr>
+                </thead>
+                <tbody id="tableBody" class="divide-y divide-slate-100">
+                    <!-- Dynamic Rows -->
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <!-- Background Decoration -->
+    <div class="fixed top-0 left-0 w-full h-full -z-10 overflow-hidden pointer-events-none">
+        <div class="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-100/30 rounded-full blur-3xl"></div>
+        <div class="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-100/30 rounded-full blur-3xl"></div>
+    </div>
+
+    <script>
+        // --- Security & Config ---
+        // 如果您想要讓別人直接使用，不想讓他們每次都輸入 API Key，請把您的 API Key 貼在下方引號中。
+        // 例如： const BUILTIN_API_KEY = "AIzaSyB...";
+        // 注意：這會讓所有拿到這個檔案的人都能使用您的 API 額度。
+        const BUILTIN_API_KEY = "";
+
+        // --- Constants & Config ---
+        const DATES = Array.from({length: 15}, (_, i) => i + 1);
+        const TIME_OPTIONS = (() => {
+            const opts = [{ label: '空白', value: 0 }];
+            for (let h = 0; h <= 12; h++) {
+                for (let m = 0; m < 60; m += 15) {
+                    if (h === 0 && m === 0) continue;
+                    const hh = h.toString();
+                    const mm = m.toString().padStart(2, '0');
+                    opts.push({
+                        label: `${hh}:${mm}`,
+                        value: h + (m / 60)
+                    });
+                }
+            }
+            return opts;
+        })();
+
+        // --- DOM Elements ---
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const previewWrapper = document.getElementById('previewWrapper');
+        const previewContainer = document.getElementById('previewContainer');
+        const clearBtn = document.getElementById('clearBtn');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const apiKeyInput = document.getElementById('apiKey');
+        const apiModelInput = document.getElementById('apiModel');
+        const status = document.getElementById('status');
+        const resultSection = document.getElementById('resultSection');
+        const tableHeader = document.getElementById('tableHeader');
+        const tableBody = document.getElementById('tableBody');
+        const apiSettingsBlock = document.getElementById('apiSettingsBlock');
+
+        let base64Images = [];
+
+        // --- Initialization ---
+        if (BUILTIN_API_KEY) {
+            // 若有內建金鑰，隱藏設定區塊
+            apiSettingsBlock.style.display = 'none';
+        } else {
+            const savedKey = localStorage.getItem('geminiApiKey');
+            if (savedKey) {
+                apiKeyInput.value = savedKey;
+            }
+            const savedModel = localStorage.getItem('geminiApiModel');
+            if (savedModel) {
+                apiModelInput.value = savedModel;
+            }
+        }
+
+        // --- Event Listeners ---
+        dropZone.onclick = () => fileInput.click();
+        fileInput.onchange = (e) => handleFiles(e.target.files);
+        
+        dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('border-blue-500', 'bg-blue-50'); };
+        dropZone.ondragleave = () => { dropZone.classList.remove('border-blue-500', 'bg-blue-50'); };
+        dropZone.ondrop = (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+            handleFiles(e.dataTransfer.files);
+        };
+
+        clearBtn.onclick = () => {
+            fileInput.value = '';
+            previewContainer.innerHTML = '';
+            previewWrapper.classList.add('hidden');
+            base64Images = [];
+        };
+
+        analyzeBtn.onclick = startAnalysis;
+
+        // --- Functions ---
+        async function handleFiles(files) {
+            if (!files || files.length === 0) return;
+            
+            previewContainer.innerHTML = '';
+            base64Images = [];
+            
+            for (let i = 0; i < files.length; i++) {
+                let file = files[i];
+                if (!file.type.startsWith('image/')) continue;
+                
+                const b64 = await new Promise(r => {
+                    const reader = new FileReader();
+                    reader.onload = e => r(e.target.result);
+                    reader.readAsDataURL(file);
+                });
+                
+                const base64Data = b64.split(',')[1];
+                base64Images.push({
+                    mimeType: file.type,
+                    data: base64Data
+                });
+                
+                previewContainer.innerHTML += `
+                    <div class="relative inline-block">
+                        <img src="${b64}" class="h-24 md:h-32 object-cover rounded-lg shadow-md border border-white">
+                    </div>
+                `;
+            }
+            
+            if (base64Images.length > 0) {
+                previewWrapper.classList.remove('hidden');
+            }
+        }
+
+        function showStatus(msg, type = 'info') {
+            status.textContent = msg;
+            status.className = `p-4 rounded-xl text-sm font-medium ${
+                type === 'error' ? 'bg-red-50 text-red-600' : 
+                type === 'success' ? 'bg-green-50 text-green-600' : 'bg-blue-50 text-blue-600'
+            }`;
+            status.classList.remove('hidden');
+        }
+
+        async function startAnalysis() {
+            const key = BUILTIN_API_KEY || apiKeyInput.value.trim();
+            const model = apiModelInput.value;
+            if (!key) return alert('請輸入 Gemini API Key (或在程式碼中設定 BUILTIN_API_KEY)');
+            if (base64Images.length === 0) return alert('請先上傳至少一張工時表照片');
+
+            // 只有在使用手動輸入的金鑰時才儲存
+            if (!BUILTIN_API_KEY) {
+                localStorage.setItem('geminiApiKey', key);
+                localStorage.setItem('geminiApiModel', model);
+            }
+
+            showStatus(`正在使用 ${model} 辨識影像 (${base64Images.length}張照片)，請稍候...`, 'info');
+            analyzeBtn.disabled = true;
+            analyzeBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            try {
+                let partsArray = [
+                    { text: `你是一個專業的工時核對秘書。請同時綜合辨識這幾張照片中的工時表。
+                                照片中表格的橫向(欄)是「員工姓名」，縱向(列)是「日期(1號到15號)」。
+                                
+                                【絕對規則】
+                                1. 照片可能有多張，請綜合所有照片裡的數字整合在一份回傳資料中（確保所有發現的數據都包含）。
+                                2. 表格上的員工姓名請「必須只辨識這7個人」並對應到字首：娟, 芝, 燕, 歐, 蘇, 仙, 佳。
+                                3. 每一天的紀錄通常包含兩格資料：第一格是「上班~下班時間」(例如 0900-1800, 9-18, 9:00-18:00等各類手寫格式)，第二格是「人工計算當天工作時數」(例如 8)。
+                                4. 【非常重要】請務必盡全力擷取第一格的「上班~下班時間」文字，並填入 \`schedules\` 中，請勿輕易漏判為空！
+                                
+                                【回傳格式要求】
+                                1. 必須為純 JSON。
+                                2. JSON 結構請嚴格依照以下格式：
+                                {"employees": [
+                                    {
+                                        "name": "娟",
+                                        "schedules": ["1號的上下班時間", "2號的上下班時間", ..., "15號的上下班時間"],
+                                        "hours": [1號的時數, 2號的時數, ..., 15號的時數]
+                                    }
+                                ]}
+                                3. 如果某天沒有紀錄，schedules 請帶字串 ""，hours 請帶數字 0。
+                                4. 請只回傳 JSON 字串，不要包含任何 Markdown 標記，也不要有文字說明。` }
+                ];
+                
+                base64Images.forEach(img => {
+                    partsArray.push({ inline_data: { mime_type: img.mimeType, data: img.data } });
+                });
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: partsArray
+                        }]
+                    })
+                });
+
+                const result = await response.json();
+                if (result.error) throw new Error(result.error.message);
+
+                const text = result.candidates[0].content.parts[0].text;
+                const cleanJson = text.replace(/```json|```/g, '').trim();
+                const data = JSON.parse(cleanJson);
+
+                renderGrid(data.employees);
+                showStatus('辨識成功！', 'success');
+                resultSection.classList.remove('hidden');
+                resultSection.scrollIntoView({ behavior: 'smooth' });
+
+            } catch (err) {
+                console.error(err);
+                let errorMsg = err.message || err.toString();
+                if (errorMsg.includes('Quota exceeded')) {
+                    errorMsg = 'API 免費額度已達單次/單分鐘上限。請稍等 30 秒至 1 分鐘後再試！ (系統詳細錯誤: ' + errorMsg + ')';
+                }
+                showStatus('辨識失敗: ' + errorMsg, 'error');
+            } finally {
+                analyzeBtn.disabled = false;
+                analyzeBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function renderGrid(employees) {
+            // Header: Date (top-left) + Employee Names
+            tableHeader.innerHTML = `
+                <th class="px-4 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider sticky left-0 bg-slate-50 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 w-24">日期</th>
+                ${employees.map(emp => `<th class="px-2 py-3 text-center text-xs font-semibold text-slate-500 uppercase tracking-wider min-w-[110px]">${emp.name}</th>`).join('')}
+            `;
+
+            // Body: Dates 1 to 15
+            let bodyHtml = DATES.map((date, dateIdx) => `
+                <tr class="hover:bg-slate-50/50 transition-colors">
+                    <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-700 text-center sticky left-0 bg-white shadow-[2px_0_5px_rgba(0,0,0,0.02)]">${date} 號</td>
+                    ${employees.map((emp, empIdx) => {
+                        const val = emp.hours[dateIdx] || 0;
+                        const schedule = emp.schedules ? (emp.schedules[dateIdx] || '') : '';
+                        return `
+                        <td class="px-2 py-2 text-center border-l border-slate-100">
+                            <div class="flex flex-col items-center gap-1.5">
+                                <input type="text" title="可手動修改時間" class="w-full text-[11px] md:text-xs text-center text-slate-800 font-medium bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 rounded py-1 px-1 placeholder:text-slate-400 shadow-sm transition-all cursor-text" value="${schedule}" placeholder="輸入時間">
+                                <select title="選擇工作時數" onchange="recalculateTotals(${empIdx})" class="hour-select-${empIdx} w-full border-none bg-indigo-50/50 hover:bg-indigo-100 focus:bg-white focus:ring-2 focus:ring-blue-500 rounded transition-all text-sm text-center py-1 cursor-pointer font-bold text-indigo-700">
+                                    ${TIME_OPTIONS.map(opt => `
+                                        <option value="${opt.value}" ${parseFloat(val) === opt.value ? 'selected' : ''}>
+                                            ${opt.label}
+                                        </option>
+                                    `).join('')}
+                                </select>
+                            </div>
+                        </td>`;
+                    }).join('')}
+                </tr>
+            `).join('');
+
+            // Footer: Totals Row
+            bodyHtml += `
+                <tr class="bg-indigo-50/50 font-bold border-t border-indigo-200">
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-indigo-700 text-center sticky left-0 bg-indigo-50/50 shadow-[2px_0_5px_rgba(0,0,0,0.02)]">總時數</td>
+                    ${employees.map((_, empIdx) => `
+                        <td class="px-2 py-4 text-center text-indigo-700">
+                            <span id="total-hours-${empIdx}">0.0</span>
+                        </td>
+                    `).join('')}
+                </tr>
+            `;
+
+            tableBody.innerHTML = bodyHtml;
+
+            employees.forEach((_, idx) => recalculateTotals(idx));
+        }
+
+        window.recalculateTotals = function(empIdx) {
+            const selects = document.querySelectorAll('.hour-select-' + empIdx);
+            let total = 0;
+            selects.forEach(s => total += parseFloat(s.value));
+            document.getElementById(`total-hours-${empIdx}`).textContent = total.toFixed(2);
+        };
+    </script>
+</body>
+</html>
